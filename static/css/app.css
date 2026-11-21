@@ -1,7 +1,7 @@
 body {
     min-height: 100vh;
-    background: #f6f7f9;
-    color: #1f2933;
+    background: var(--bs-tertiary-bg);
+    color: var(--bs-body-color);
 }
 
 .navbar {
@@ -10,10 +10,10 @@ body {
 
 .decoration {
     min-height: 176px;
-    border: 2px dashed #6ea8fe;
+    border: 2px dashed var(--bs-primary-border-subtle);
     border-radius: 8px;
-    background: #ffffff;
-    color: #334155;
+    background: var(--bs-body-bg);
+    color: var(--bs-emphasis-color);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -21,8 +21,8 @@ body {
 }
 
 .decoration.dz-drag-hover {
-    border-color: #0d6efd;
-    background: #f0f6ff;
+    border-color: var(--bs-primary-text-emphasis);
+    background: var(--bs-primary-bg-subtle);
 }
 
 .decoration .dz-message {
@@ -30,24 +30,24 @@ body {
 }
 
 .decoration .dz-button {
-    color: #334155;
+    color: var(--bs-emphasis-color);
     font-weight: 600;
 }
 
 .file-panel {
-    border: 1px solid #d9e2ec;
+    border: 1px solid var(--bs-border-color);
     border-radius: 8px;
-    background: #ffffff;
+    background: var(--bs-body-bg);
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
     overflow: hidden;
 }
 
 .file-panel .table {
-    --bs-table-hover-bg: #f8fafc;
+    --bs-table-hover-bg: var(--bs-tertiary-bg);
 }
 
 .file-panel th {
-    color: #475569;
+    color: var(--bs-secondary-color);
     font-size: 0.8125rem;
     font-weight: 700;
     letter-spacing: 0;
@@ -80,4 +80,25 @@ body {
     .file-link input {
         min-width: 12rem;
     }
+}
+
+[data-bs-theme="dark"] .dropzone .dz-preview.dz-file-preview,
+[data-bs-theme="dark"] .dropzone .dz-preview .dz-image {
+    background: var(--bs-tertiary-bg);
+}
+
+[data-bs-theme="dark"] .dropzone .dz-preview .dz-details {
+    color: var(--bs-body-color);
+}
+
+[data-bs-theme="dark"] .dropzone .dz-preview .dz-details :is(.dz-size, .dz-filename) span {
+    background: var(--bs-body-bg);
+    border-color: var(--bs-border-color);
+}
+
+[data-bs-theme="dark"] .decoration { border-color: #56749a; }
+[data-bs-theme="dark"] .decoration.dz-drag-hover { border-color: var(--bs-primary-text-emphasis); }
+[data-bs-theme="dark"] .copy-status.btn-outline-primary {
+    --bs-btn-color: var(--bs-primary-text-emphasis);
+    --bs-btn-border-color: #56749a;
 }
