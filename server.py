@@ -150,13 +150,19 @@ def upload():
     if uploaded is None or not uploaded.filename:
         return jsonify({'error': 'No file uploaded'}), 400
 
-    body = uploaded.read()
-    if not body:
+    # Werkzeug spools large multipart files to disk. Hash that stream without
+    # bringing the whole upload back into the worker's heap.
+    digest, size = hashlib.sha256(), 0
+    while chunk := uploaded.stream.read(1024 * 1024):
+        digest.update(chunk)
+        size += len(chunk)
+    if not size:
         return jsonify({'error': 'Empty files are not accepted'}), 400
+    uploaded.stream.seek(0)
 
     original_filename = uploaded.filename
     safe_filename = _safe_filename(original_filename)
-    checksum = hashlib.sha256(body).hexdigest()
+    checksum = digest.hexdigest()
     user_id = session['user_id']
 
     existing_by_name = (
@@ -177,13 +183,13 @@ def upload():
         ext = _extension(safe_filename)
         storage_name = checksum + (f'.{ext}' if ext else '')
         content_type = _content_type(original_filename, uploaded.content_type)
-        storage_key = storage.save(storage_name, body, content_type)
+        storage_key = storage.save_stream(storage_name, uploaded.stream, content_type)
         blob = FileBlob(
             checksum_sha256=checksum,
             storage_backend=storage.name,
             storage_key=storage_key,
             storage_name=storage_name,
-            size=len(body),
+            size=size,
             content_type=content_type,
         )
         db.session.add(blob)
@@ -196,7 +202,7 @@ def upload():
         original_filename=original_filename,
         safe_filename=safe_filename,
         checksum_sha256=checksum,
-        size=len(body),
+        size=size,
         content_type=blob.content_type or _content_type(original_filename, uploaded.content_type),
     )
     db.session.add(user_file)

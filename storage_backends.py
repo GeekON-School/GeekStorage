@@ -1,4 +1,6 @@
 import os
+import shutil
+import tempfile
 from pathlib import Path
 
 from config import (
@@ -26,6 +28,22 @@ class LocalStorage:
         if not path.exists():
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(body)
+        return storage_name
+
+    def save_stream(self, storage_name, source, content_type):
+        path = Path(self.root_path) / storage_name
+        if path.exists():
+            return storage_name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as target:
+                temporary = target.name
+                shutil.copyfileobj(source, target, length=1024 * 1024)
+            os.replace(temporary, path)
+        finally:
+            if temporary and os.path.exists(temporary):
+                os.unlink(temporary)
         return storage_name
 
     def public_url(self, storage_key):
@@ -62,6 +80,17 @@ class S3Storage:
             ContentType=content_type,
             CacheControl='public, max-age=31536000, immutable',
         )
+        return key
+
+    def save_stream(self, storage_name, source, content_type):
+        from boto3.s3.transfer import TransferConfig
+
+        key = self._key(storage_name)
+        self.client.upload_fileobj(source, self.bucket, key,
+            ExtraArgs={'ContentType': content_type,
+                       'CacheControl': 'public, max-age=31536000, immutable'},
+            Config=TransferConfig(max_concurrency=1, use_threads=False,
+                                  multipart_chunksize=8 * 1024 * 1024))
         return key
 
     def public_url(self, storage_key):

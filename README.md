@@ -47,6 +47,11 @@ S3_PUBLIC_BASE_URL=https://storage.yandexcloud.net/geekstorage
 
 If `S3_PUBLIC_BASE_URL` is omitted, GeekStorage proxies file reads through Flask.
 
+Uploads are hashed in 1 MiB chunks and saved from Werkzeug's file stream.
+Local uploads are published atomically after copying to a temporary file;
+S3 uploads use a single transfer worker with 8 MiB multipart chunks. Filename
+and SHA-256 deduplication retain their existing behavior.
+
 ## HTTP caching
 
 `/file/<public_id>/<filename>` URLs identify immutable files and return

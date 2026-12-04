@@ -87,6 +87,51 @@ class FileCacheTests(unittest.TestCase):
         self.assertEqual(response.headers['Last-Modified'], 'Thu, 01 Jan 2026 12:00:00 GMT')
         self.assertEqual(response.headers['Cache-Control'], 'public, max-age=31536000, immutable')
 
+    def test_upload_streams_hashes_and_deduplicates_without_an_unbounded_read(self):
+        from werkzeug.datastructures import FileStorage
+        class BoundedStream(io.BytesIO):
+            def read(self, size=-1):
+                assert 0 < size <= 1024 * 1024, 'Unbounded upload read'
+                return super().read(size)
+        body = b'large chunk\n' * 200000
+        local = storage_backends.LocalStorage(self.directory.name)
+        self.get_storage.return_value = local
+        for filename in ('large.txt', 'same-content.txt'):
+            with server.app.test_request_context('/', method='POST'):
+                server.session['user_id'] = 1
+                upload = FileStorage(stream=BoundedStream(body), filename=filename, content_type='text/plain')
+                with patch.object(server, 'request', SimpleNamespace(files={'file': upload})):
+                    result = server.upload.__wrapped__()
+                self.assertEqual(result.status_code, 200)
+                record = UserFile.query.filter_by(original_filename=filename).one()
+                self.assertEqual(record.size, len(body))
+                self.assertEqual(record.checksum_sha256, hashlib.sha256(body).hexdigest())
+                self.assertEqual(Path(self.directory.name, record.blob.storage_key).read_bytes(), body)
+        self.assertEqual(FileBlob.query.count(), 2)  # Existing fixture plus one new blob.
+        self.assertTrue(result.json['deduplicated'])
+
+    def test_failed_stream_upload_does_not_publish_a_partial_local_file(self):
+        class FailedStream:
+            def read(self, size):
+                raise OSError('upload interrupted')
+        storage = storage_backends.LocalStorage(self.directory.name)
+        with self.assertRaises(OSError):
+            storage.save_stream('partial.txt', FailedStream(), 'text/plain')
+        self.assertFalse(Path(self.directory.name, 'partial.txt').exists())
+        self.assertEqual(len(list(Path(self.directory.name).iterdir())), 1)
+
+    def test_s3_stream_upload_has_bounded_transfer_concurrency(self):
+        storage = object.__new__(storage_backends.S3Storage)
+        storage.bucket, storage.prefix, storage.client = 'bucket', 'prefix', Mock()
+        source = io.BytesIO(self.body)
+        key = storage.save_stream('stream.txt', source, 'text/plain')
+        self.assertEqual(key, 'prefix/stream.txt')
+        call = storage.client.upload_fileobj.call_args
+        self.assertEqual(call.args, (source, 'bucket', key))
+        self.assertEqual(call.kwargs['Config'].max_concurrency, 1)
+        self.assertFalse(call.kwargs['Config'].use_threads)
+        self.assertEqual(call.kwargs['ExtraArgs']['CacheControl'], 'public, max-age=31536000, immutable')
+
     def test_local_file_headers_and_body(self):
         with self.client.get(self.public_path) as response:
             self.assertEqual(response.status_code, 200)
